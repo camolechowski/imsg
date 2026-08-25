@@ -1,4 +1,4 @@
-# imsg
+# imsg + wamsg
 
 [![npm](https://img.shields.io/npm/v/imsg-cli)](https://www.npmjs.com/package/imsg-cli)
 [![CI](https://github.com/camolechowski/imsg/actions/workflows/ci.yml/badge.svg)](https://github.com/camolechowski/imsg/actions/workflows/ci.yml)
@@ -8,6 +8,13 @@ Read, search, send, poll, watch, and stream iMessages from the terminal. Zero
 runtime dependencies. Runs on node >= 22.13 or bun. macOS only — installs
 anywhere, but every command (except `help`) prints a warning and exits 1 on
 other platforms.
+
+The package also includes `wamsg`, a separate, strictly read-only WhatsApp
+companion for local macOS data. It discovers WhatsApp containers, lists and
+reads chats, searches messages, locates downloaded attachments, exports JSON or
+CSV, and can pass a local attachment to whisper.cpp. `wamsg` cannot send,
+modify WhatsApp databases, drive the WhatsApp UI, read credentials, or call a
+provider.
 
 ## Install
 
@@ -66,6 +73,50 @@ imsg doctor                                   # check permissions & environment
 ```
 
 Every command takes `--json` for machine-readable output.
+
+## WhatsApp: read-only local access
+
+```sh
+wamsg doctor --json
+wamsg containers --json
+wamsg chats --search "project" --json
+wamsg read 42 --since 7d --json
+wamsg search "meeting" --since 30d --json
+wamsg attachments 42 --json
+wamsg export 42 --format json --output ./chat-export.json --json
+wamsg export 42 --format csv > ./chat-export.csv
+wamsg transcribe 731 --model /absolute/path/ggml-base.en.bin --json
+```
+
+`wamsg` reads the consumer database at
+`~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite`
+by default and also discovers the WhatsApp Business and family group
+containers. Set `WHATSAPP_DB_PATH` or pass `--db` for an alternate local
+database. Full Disk Access may be required.
+
+WhatsApp's local Core Data schema is private and unsupported. `wamsg` checks
+required tables and columns before querying and fails with
+`SCHEMA_UNSUPPORTED` when it cannot safely interpret them. Timestamps retain a
+`dateRaw` field; implausible values become `date: null` instead of being
+guessed.
+
+Exports default to stdout (so shell redirection follows normal shell rules).
+When `--output` is used, `wamsg` writes only to that explicit path, uses mode
+`0600`, and refuses to overwrite unless `--force` is present. Attachments are
+never copied by list, read, search, or export. Local transcription requires an
+explicit whisper.cpp model and uses a temporary transcript file that is removed
+before exit.
+
+Outbound and mutating commands are hard-disabled:
+
+```sh
+wamsg send somebody@example.test "hello" --json
+# {"error":"send is disabled: wamsg is a read-only local-data tool",...
+#  "code":"CAPABILITY_DISABLED","blocked":true}
+```
+
+See [skills/wamsg/references/commands.md](skills/wamsg/references/commands.md)
+for command contracts, output fields, and limitations.
 
 ## Safety config (opt-in)
 

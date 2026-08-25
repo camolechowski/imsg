@@ -12,6 +12,7 @@ const { DatabaseSync } = require('node:sqlite')
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const dir = join(root, 'tests', 'fixtures')
 const dbPath = join(dir, 'chat.db')
+const whatsappDbPath = join(dir, 'ChatStorage.sqlite')
 
 export const FIXTURE = {
   dbPath,
@@ -117,4 +118,89 @@ db.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?)').run(
 db.prepare('INSERT INTO message_attachment_join VALUES (6, 1)').run()
 
 db.close()
-console.log(`fixture written: ${dbPath}`)
+
+const wa = new DatabaseSync(whatsappDbPath)
+wa.exec(`
+  CREATE TABLE ZWACHATSESSION (
+    Z_PK INTEGER PRIMARY KEY, ZCONTACTJID TEXT, ZPARTNERNAME TEXT,
+    ZSESSIONTYPE INTEGER, ZGROUPINFO INTEGER, ZLASTMESSAGEDATE INTEGER,
+    ZLASTMESSAGETEXT TEXT, ZMESSAGECOUNTER INTEGER, ZUNREADCOUNT INTEGER,
+    ZARCHIVED INTEGER, ZHIDDEN INTEGER, ZREMOVED INTEGER
+  );
+  CREATE TABLE ZWAMESSAGE (
+    Z_PK INTEGER PRIMARY KEY, ZSTANZAID TEXT, ZTEXT TEXT,
+    ZMESSAGEDATE INTEGER, ZSENTDATE INTEGER, ZISFROMME INTEGER,
+    ZFROMJID TEXT, ZTOJID TEXT, ZPUSHNAME TEXT, ZMESSAGETYPE INTEGER,
+    ZMESSAGESTATUS INTEGER, ZCHATSESSION INTEGER, ZMEDIAITEM INTEGER,
+    ZSORT INTEGER
+  );
+  CREATE TABLE ZWAGROUPMEMBER (
+    Z_PK INTEGER PRIMARY KEY, ZCHATSESSION INTEGER, ZMEMBERJID TEXT,
+    ZISACTIVE INTEGER
+  );
+  CREATE TABLE ZWAMEDIAITEM (
+    Z_PK INTEGER PRIMARY KEY, ZMESSAGE INTEGER, ZMEDIALOCALPATH TEXT,
+    ZFILESIZE INTEGER, ZTITLE TEXT, ZAUTHORNAME TEXT, ZMOVIEDURATION REAL,
+    ZMEDIAURL TEXT
+  );
+`)
+
+const coreDataSeconds = (minutesAgo: number): number =>
+  Math.floor((Date.now() - minutesAgo * 60_000 - APPLE_EPOCH_MS) / 1000)
+
+wa.prepare(`INSERT INTO ZWACHATSESSION VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  1, '10000000001@s.whatsapp.net', 'Fixture Contact', 0, null,
+  coreDataSeconds(5), 'see you soon', 4, 0, 0, 0, 0,
+)
+wa.prepare(`INSERT INTO ZWACHATSESSION VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  2, '10000000000-1234567890@g.us', 'Fixture Group', 1, 99,
+  coreDataSeconds(10), 'group update', 2, 1, 0, 0, 0,
+)
+wa.exec(`
+  INSERT INTO ZWAGROUPMEMBER VALUES (1, 2, '10000000001@s.whatsapp.net', 1);
+  INSERT INTO ZWAGROUPMEMBER VALUES (2, 2, '10000000002@s.whatsapp.net', 1);
+`)
+
+const insertWaMessage = wa.prepare(`
+  INSERT INTO ZWAMESSAGE
+    (Z_PK, ZSTANZAID, ZTEXT, ZMESSAGEDATE, ZSENTDATE, ZISFROMME,
+     ZFROMJID, ZTOJID, ZPUSHNAME, ZMESSAGETYPE, ZMESSAGESTATUS,
+     ZCHATSESSION, ZMEDIAITEM, ZSORT)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`)
+insertWaMessage.run(
+  1, 'fixture-stanza-1', 'hello from the fixture', coreDataSeconds(60),
+  coreDataSeconds(60), 0, '10000000001@s.whatsapp.net', null,
+  'Fixture Contact', 0, 2, 1, null, 1,
+)
+insertWaMessage.run(
+  2, 'fixture-stanza-2', 'reply, with comma', coreDataSeconds(45),
+  coreDataSeconds(45), 1, null, '10000000001@s.whatsapp.net',
+  null, 0, 2, 1, null, 2,
+)
+insertWaMessage.run(
+  3, 'fixture-stanza-3', 'audio note', coreDataSeconds(30),
+  coreDataSeconds(30), 0, '10000000001@s.whatsapp.net', null,
+  'Fixture Contact', 2, 2, 1, 10, 3,
+)
+insertWaMessage.run(
+  4, 'fixture-stanza-4', 'see you soon', coreDataSeconds(5),
+  coreDataSeconds(5), 1, null, '10000000001@s.whatsapp.net',
+  null, 0, 2, 1, null, 4,
+)
+insertWaMessage.run(
+  5, 'fixture-stanza-5', 'group update', coreDataSeconds(10),
+  coreDataSeconds(10), 0, '10000000002@s.whatsapp.net', null,
+  'Fixture Member', 0, 2, 2, null, 1,
+)
+insertWaMessage.run(
+  6, 'fixture-stanza-6', 'acknowledged', coreDataSeconds(8),
+  coreDataSeconds(8), 1, null, '10000000000-1234567890@g.us',
+  null, 0, 2, 2, null, 2,
+)
+wa.prepare(`INSERT INTO ZWAMEDIAITEM VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  10, 3, 'Media/fixture-audio.wav', 1234, 'Fixture audio', null, 2.5, null,
+)
+wa.close()
+
+console.log(`fixtures written: ${dbPath}, ${whatsappDbPath}`)

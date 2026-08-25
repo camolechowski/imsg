@@ -1,7 +1,7 @@
 {
   "name": "imsg-cli",
   "version": "0.1.0",
-  "description": "iMessage CLI for macOS — read, search, send, poll, watch",
+  "description": "macOS CLI for iMessage and read-only local WhatsApp data",
   "license": "MIT",
   "author": "Cameron Olechowski",
   "repository": {
@@ -12,6 +12,7 @@
   "bugs": "https://github.com/camolechowski/imsg/issues",
   "keywords": [
     "imessage",
+    "whatsapp",
     "messages",
     "macos",
     "cli",
@@ -22,7 +23,8 @@
   ],
   "type": "module",
   "bin": {
-    "imsg": "./dist/cli.js"
+    "imsg": "./dist/cli.js",
+    "wamsg": "./dist/wamsg.js"
   },
   "files": [
     "dist",
@@ -35,7 +37,7 @@
   },
   "scripts": {
     "dev": "bun run src/cli.ts",
-    "build": "bun build src/cli.ts --target=node --outfile=dist/cli.js && node scripts/fix-shebang.mjs",
+    "build": "bun build src/cli.ts --target=node --outfile=dist/cli.js && bun build src/whatsapp/cli.ts --target=node --outfile=dist/wamsg.js && node scripts/fix-shebang.mjs",
     "typecheck": "tsc --noEmit",
     "fixture": "node scripts/make-fixture.ts",
     "test": "node scripts/make-fixture.ts && bun run build && bun test",
